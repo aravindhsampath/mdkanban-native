@@ -14,13 +14,12 @@ struct ColumnView: View {
     @State private var isAddingTask = false
     @State private var newTaskTitle = ""
     @State private var isTargeted = false
+    @FocusState private var addFieldFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             cardList
-            Spacer(minLength: 0)
-            footer
         }
         .frame(width: 300)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -46,7 +45,6 @@ struct ColumnView: View {
 
     private var header: some View {
         VStack(spacing: 0) {
-            // Colored top strip
             sectionType.color
                 .frame(height: 3)
                 .clipShape(UnevenRoundedRectangle(
@@ -72,26 +70,29 @@ struct ColumnView: View {
         }
     }
 
-    // MARK: - Card list
+    // MARK: - Card list with inline add-card at bottom
 
     private var cardList: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
-                if tasks.isEmpty {
+                if tasks.isEmpty && !isAddingTask {
                     EmptyColumnMessage(sectionType: sectionType)
                         .transition(.opacity)
-                } else {
-                    ForEach(tasks) { task in
-                        TaskCardView(
-                            task: task,
-                            isSelected: selectedTaskID == task.id,
-                            accentColor: sectionType.color,
-                            onSelect: { onSelect(task) },
-                            onEdit: { onEdit($0) },
-                            onDelete: { onDelete(task) }
-                        )
-                    }
                 }
+
+                ForEach(tasks) { task in
+                    TaskCardView(
+                        task: task,
+                        isSelected: selectedTaskID == task.id,
+                        accentColor: sectionType.color,
+                        onSelect: { onSelect(task) },
+                        onEdit: { onEdit($0) },
+                        onDelete: { onDelete(task) }
+                    )
+                }
+
+                // Add-task placeholder card
+                addTaskCard
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -99,55 +100,84 @@ struct ColumnView: View {
         }
     }
 
-    // MARK: - Footer: add task + count
+    // MARK: - Add task card
 
-    private var footer: some View {
-        VStack(spacing: 0) {
-            Divider()
-                .padding(.horizontal, 10)
-
+    private var addTaskCard: some View {
+        Group {
             if isAddingTask {
-                HStack(spacing: 8) {
-                    TextField("Task title…", text: $newTaskTitle)
+                // Active input card
+                VStack(alignment: .leading, spacing: 6) {
+                    TextField("What needs to be done?", text: $newTaskTitle)
                         .textFieldStyle(.plain)
-                        .font(.subheadline)
+                        .font(.headline)
+                        .focused($addFieldFocused)
                         .onSubmit {
-                            let title = newTaskTitle.trimmingCharacters(in: .whitespaces)
-                            if !title.isEmpty { onAdd(title) }
-                            newTaskTitle = ""
-                            isAddingTask = false
+                            submitNewTask()
                         }
                         .onExitCommand {
-                            newTaskTitle = ""
-                            isAddingTask = false
+                            cancelAdd()
                         }
 
-                    Button {
-                        newTaskTitle = ""
-                        isAddingTask = false
-                    } label: {
-                        Image(systemName: "xmark")
+                    HStack {
+                        Text("Press Return to add, Esc to cancel")
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
+                        Spacer()
+                        Button("Cancel") { cancelAdd() }
+                            .font(.caption)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(sectionType.color.opacity(0.06))
+                        .stroke(sectionType.color.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [5, 3]))
+                }
+                .onAppear {
+                    addFieldFocused = true
+                }
             } else {
+                // Placeholder card
                 Button {
                     isAddingTask = true
                 } label: {
-                    Label("Add task", systemImage: "plus")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus.circle.fill")
+                            .foregroundStyle(sectionType.color.opacity(0.5))
+                        Text("Add task")
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background {
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
+                            .foregroundStyle(.tertiary.opacity(0.5))
+                    }
                 }
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    private func submitNewTask() {
+        let title = newTaskTitle.trimmingCharacters(in: .whitespaces)
+        if !title.isEmpty {
+            onAdd(title)
+        }
+        newTaskTitle = ""
+        isAddingTask = false
+        addFieldFocused = false
+    }
+
+    private func cancelAdd() {
+        newTaskTitle = ""
+        isAddingTask = false
+        addFieldFocused = false
     }
 }
 

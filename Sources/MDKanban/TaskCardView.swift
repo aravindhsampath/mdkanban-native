@@ -60,11 +60,11 @@ struct TaskCardView: View {
         .onHover { hovering in
             isHovered = hovering
         }
-        .onTapGesture {
-            onSelect()
-        }
         .onTapGesture(count: 2) {
             onEdit(task)
+        }
+        .onTapGesture(count: 1) {
+            onSelect()
         }
         .draggable(task) {
             // Custom drag preview — slightly rotated, compact card

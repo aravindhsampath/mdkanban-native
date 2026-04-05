@@ -12,7 +12,8 @@ let package = Package(
         .executableTarget(
             name: "MDKanban",
             dependencies: ["MDKanbanCore"],
-            path: "Sources/MDKanban"
+            path: "Sources/MDKanban",
+            resources: [.process("Assets.xcassets")]
         ),
         .testTarget(
             name: "MDKanbanTests",
