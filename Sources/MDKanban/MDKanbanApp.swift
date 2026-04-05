@@ -8,9 +8,13 @@ struct MDKanbanApp: App {
     @State private var selectedProjectID: UUID?
 
     init() {
-        // Ensure the app activates as a GUI app when launched via `swift run`
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate(ignoringOtherApps: true)
+
+        if let iconURL = Bundle.module.url(forResource: "AppIcon", withExtension: "icns"),
+           let icon = NSImage(contentsOf: iconURL) {
+            NSApplication.shared.applicationIconImage = icon
+        }
     }
 
     var body: some Scene {

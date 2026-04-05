@@ -13,7 +13,10 @@ let package = Package(
             name: "MDKanban",
             dependencies: ["MDKanbanCore"],
             path: "Sources/MDKanban",
-            resources: [.process("Assets.xcassets")]
+            resources: [
+                .process("Assets.xcassets"),
+                .copy("Resources/AppIcon.icns"),
+            ]
         ),
         .testTarget(
             name: "MDKanbanTests",
