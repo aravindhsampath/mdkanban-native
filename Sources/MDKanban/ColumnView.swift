@@ -4,6 +4,7 @@ import MDKanbanCore
 struct ColumnView: View {
     let sectionType: SectionType
     @Binding var tasks: [KanbanTask]
+    var columnWidth: CGFloat = 300
     let selectedTaskID: UUID?
     var onAdd: (String) -> Void
     var onMove: (KanbanTask, Int?) -> Void
@@ -21,7 +22,7 @@ struct ColumnView: View {
             header
             cardList
         }
-        .frame(width: 300)
+        .frame(width: columnWidth)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
         .overlay {

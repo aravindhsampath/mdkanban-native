@@ -107,32 +107,45 @@ struct BoardView: View {
 
             Divider()
 
-            // Columns
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: 14) {
-                    ForEach(SectionType.allCases, id: \.self) { sectionType in
-                        ColumnView(
-                            sectionType: sectionType,
-                            tasks: Binding(
-                                get: { board[sectionType] },
-                                set: { board[sectionType] = $0 }
-                            ),
-                            selectedTaskID: selectedTaskID,
-                            onAdd: { title in addTask(title: title, to: sectionType) },
-                            onMove: { task, index in moveTask(task, to: sectionType, at: index) },
-                            onSelect: { task in selectedTaskID = task.id },
-                            onEdit: { task in
-                                editingSection = sectionType
-                                editingTask = task
-                            },
-                            onDelete: { task in
-                                taskToDelete = (task, sectionType)
-                                showDeleteConfirm = true
-                            }
-                        )
+            // Columns — responsive: fill available width, scroll if too narrow
+            GeometryReader { geo in
+                let columnCount = CGFloat(SectionType.allCases.count)
+                let spacing: CGFloat = 14
+                let padding: CGFloat = 32 // 16 each side
+                let available = geo.size.width - padding - spacing * (columnCount - 1)
+                let natural = available / columnCount
+                let minWidth: CGFloat = 240
+                let columnWidth = max(natural, minWidth)
+                let needsScroll = natural < minWidth
+
+                ScrollView(.horizontal, showsIndicators: needsScroll) {
+                    HStack(alignment: .top, spacing: spacing) {
+                        ForEach(SectionType.allCases, id: \.self) { sectionType in
+                            ColumnView(
+                                sectionType: sectionType,
+                                tasks: Binding(
+                                    get: { board[sectionType] },
+                                    set: { board[sectionType] = $0 }
+                                ),
+                                columnWidth: columnWidth,
+                                selectedTaskID: selectedTaskID,
+                                onAdd: { title in addTask(title: title, to: sectionType) },
+                                onMove: { task, index in moveTask(task, to: sectionType, at: index) },
+                                onSelect: { task in selectedTaskID = task.id },
+                                onEdit: { task in
+                                    editingSection = sectionType
+                                    editingTask = task
+                                },
+                                onDelete: { task in
+                                    taskToDelete = (task, sectionType)
+                                    showDeleteConfirm = true
+                                }
+                            )
+                        }
                     }
+                    .padding(16)
                 }
-                .padding(16)
+                .scrollDisabled(!needsScroll)
             }
         }
         .toolbar {
