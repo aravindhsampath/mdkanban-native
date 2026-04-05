@@ -13,7 +13,8 @@ struct BoardView: View {
     @State private var editingSection: SectionType?
     @State private var showDeleteConfirm = false
     @State private var taskToDelete: (task: KanbanTask, section: SectionType)?
-    @State private var undoStack: [String] = []  // previous file contents, capped at 50
+    @State private var undoStack: [String] = []
+    @State private var selectedTaskID: UUID?
 
     var body: some View {
         Group {
@@ -24,7 +25,9 @@ struct BoardView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
         .onChange(of: project.id, initial: true) {
+            selectedTaskID = nil
             setupWatcher()
             loadBoard()
         }
@@ -33,7 +36,7 @@ struct BoardView: View {
             watcher = nil
         }
         .sheet(item: $editingTask) { task in
-            let sectionType = editingSection ?? .todo
+            let sectionType = editingSection ?? findSection(for: task.id) ?? .todo
             let taskIndex = board[sectionType].firstIndex(where: { $0.id == task.id })
             if let idx = taskIndex {
                 TaskEditorView(
@@ -41,6 +44,7 @@ struct BoardView: View {
                         get: { board[sectionType][idx] },
                         set: { board[sectionType][idx] = $0 }
                     ),
+                    sectionType: sectionType,
                     onSave: {
                         editingTask = nil
                         pushUndo()
@@ -55,7 +59,10 @@ struct BoardView: View {
             Button("Delete", role: .destructive) {
                 if let info = taskToDelete {
                     pushUndo()
-                    board[info.section].removeAll { $0.id == info.task.id }
+                    withAnimation(.spring(duration: 0.25)) {
+                        board[info.section].removeAll { $0.id == info.task.id }
+                    }
+                    selectedTaskID = nil
                     saveBoard()
                 }
             }
@@ -64,38 +71,69 @@ struct BoardView: View {
                 Text("Delete \"\(info.task.title)\"? This cannot be undone.")
             }
         }
+        .onKeyPress(.return) {
+            if let id = selectedTaskID, let section = findSection(for: id),
+               let task = board[section].first(where: { $0.id == id }) {
+                editingSection = section
+                editingTask = task
+                return .handled
+            }
+            return .ignored
+        }
+        .onKeyPress(.delete) {
+            if let id = selectedTaskID, let section = findSection(for: id),
+               let task = board[section].first(where: { $0.id == id }) {
+                taskToDelete = (task, section)
+                showDeleteConfirm = true
+                return .handled
+            }
+            return .ignored
+        }
+        .onKeyPress(.escape) {
+            if selectedTaskID != nil {
+                selectedTaskID = nil
+                return .handled
+            }
+            return .ignored
+        }
     }
 
     // MARK: - Board content
 
     private var boardContent: some View {
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(SectionType.allCases, id: \.self) { sectionType in
-                    ColumnView(
-                        sectionType: sectionType,
-                        tasks: Binding(
-                            get: { board[sectionType] },
-                            set: { board[sectionType] = $0 }
-                        ),
-                        onAdd: { title in
-                            addTask(title: title, to: sectionType)
-                        },
-                        onMove: { task, index in
-                            moveTask(task, to: sectionType, at: index)
-                        },
-                        onEdit: { task in
-                            editingSection = sectionType
-                            editingTask = task
-                        },
-                        onDelete: { task in
-                            taskToDelete = (task, sectionType)
-                            showDeleteConfirm = true
-                        }
-                    )
+        VStack(spacing: 0) {
+            // Project title bar
+            boardHeader
+
+            Divider()
+
+            // Columns
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(SectionType.allCases, id: \.self) { sectionType in
+                        ColumnView(
+                            sectionType: sectionType,
+                            tasks: Binding(
+                                get: { board[sectionType] },
+                                set: { board[sectionType] = $0 }
+                            ),
+                            selectedTaskID: selectedTaskID,
+                            onAdd: { title in addTask(title: title, to: sectionType) },
+                            onMove: { task, index in moveTask(task, to: sectionType, at: index) },
+                            onSelect: { task in selectedTaskID = task.id },
+                            onEdit: { task in
+                                editingSection = sectionType
+                                editingTask = task
+                            },
+                            onDelete: { task in
+                                taskToDelete = (task, sectionType)
+                                showDeleteConfirm = true
+                            }
+                        )
+                    }
                 }
+                .padding(16)
             }
-            .padding(16)
         }
         .toolbar {
             ToolbarItem {
@@ -114,6 +152,47 @@ struct BoardView: View {
         }
     }
 
+    // MARK: - Board header
+
+    private var boardHeader: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(board.name.isEmpty ? "Untitled Project" : board.name)
+                    .font(.title2.weight(.semibold))
+
+                if let url = board.repoURL, !url.isEmpty {
+                    Link(destination: URL(string: url) ?? URL(string: "https://github.com")!) {
+                        Text(url.replacingOccurrences(of: "https://github.com/", with: ""))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Spacer()
+
+            // Summary badges
+            HStack(spacing: 12) {
+                summaryBadge(count: board[.todo].count, label: "todo", color: .blue)
+                summaryBadge(count: board[.inProgress].count, label: "active", color: .orange)
+                summaryBadge(count: board[.done].count, label: "done", color: .green)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    private func summaryBadge(count: Int, label: String, color: Color) -> some View {
+        HStack(spacing: 4) {
+            Text("\(count)")
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(color)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     // MARK: - Error state
 
     private func errorState(_ message: String) -> some View {
@@ -128,21 +207,27 @@ struct BoardView: View {
         }
     }
 
+    // MARK: - Helpers
+
+    private func findSection(for taskID: UUID) -> SectionType? {
+        SectionType.allCases.first { board[$0].contains { $0.id == taskID } }
+    }
+
     // MARK: - Mutations
 
     private func addTask(title: String, to section: SectionType) {
         pushUndo()
+        let newTask = KanbanTask(title: title)
         withAnimation(.spring(duration: 0.25)) {
-            board[section].append(KanbanTask(title: title))
+            board[section].append(newTask)
         }
+        selectedTaskID = newTask.id
         saveBoard()
     }
 
     private func moveTask(_ task: KanbanTask, to targetSection: SectionType, at index: Int?) {
-        // Remove from source section
         for sectionType in SectionType.allCases {
             if let i = board[sectionType].firstIndex(where: { $0.id == task.id }) {
-                // If dropping in the same section at same position, no-op
                 if sectionType == targetSection && index == nil { return }
                 pushUndo()
                 withAnimation(.spring(duration: 0.25)) {
@@ -153,6 +238,7 @@ struct BoardView: View {
                         board[targetSection].append(task)
                     }
                 }
+                selectedTaskID = task.id
                 saveBoard()
                 return
             }
@@ -177,13 +263,14 @@ struct BoardView: View {
         Task.detached(priority: .userInitiated) {
             do {
                 let content = try String(contentsOfFile: path, encoding: .utf8)
-                // Content-hash skip: don't re-parse if nothing changed
                 let hash = content.hashValue
                 if hash == currentHash { return }
                 let parsed = Parser.mergePreservingIdentity(old: currentBoard, newContent: content)
                 await MainActor.run {
                     lastContentHash = hash
-                    board = parsed
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        board = parsed
+                    }
                     errorMessage = nil
                     if parsed.name != project.name, !parsed.name.isEmpty {
                         store.updateName(id: project.id, name: parsed.name)
@@ -223,7 +310,6 @@ struct BoardView: View {
         withAnimation(.spring(duration: 0.25)) {
             board = parsed
         }
-        // Write the restored state to disk
         let path = project.path
         let content = previous
         lastContentHash = content.hashValue

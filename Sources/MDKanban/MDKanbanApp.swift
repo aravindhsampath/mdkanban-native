@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import MDKanbanCore
 
@@ -5,6 +6,12 @@ import MDKanbanCore
 struct MDKanbanApp: App {
     @State private var store = ProjectStore()
     @State private var selectedProjectID: UUID?
+
+    init() {
+        // Ensure the app activates as a GUI app when launched via `swift run`
+        NSApplication.shared.setActivationPolicy(.regular)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
 
     var body: some Scene {
         WindowGroup {
