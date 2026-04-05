@@ -28,7 +28,7 @@ struct ColumnView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 12)
                 .strokeBorder(
-                    isTargeted ? AnyShapeStyle(sectionType.color.opacity(0.6)) : AnyShapeStyle(.tertiary.opacity(0.3)),
+                    isTargeted ? sectionType.color.opacity(0.6) : Color.secondary.opacity(0.15),
                     lineWidth: isTargeted ? 2 : 0.5
                 )
         }
@@ -121,7 +121,7 @@ struct ColumnView: View {
 
                     HStack {
                         Text("Press Return to add, Esc to cancel")
-                            .font(.caption2)
+                            .font(.caption)
                             .foregroundStyle(.tertiary)
                         Spacer()
                         Button("Cancel") { cancelAdd() }

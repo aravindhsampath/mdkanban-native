@@ -37,22 +37,19 @@ struct BoardView: View {
         }
         .sheet(item: $editingTask) { task in
             let sectionType = editingSection ?? findSection(for: task.id) ?? .todo
-            let taskIndex = board[sectionType].firstIndex(where: { $0.id == task.id })
-            if let idx = taskIndex {
-                TaskEditorView(
-                    task: Binding(
-                        get: { board[sectionType][idx] },
-                        set: { board[sectionType][idx] = $0 }
-                    ),
-                    sectionType: sectionType,
-                    onSave: {
-                        editingTask = nil
-                        pushUndo()
-                        saveBoard()
-                    },
-                    onCancel: { editingTask = nil }
-                )
-            }
+            TaskEditorView(
+                task: task,
+                sectionType: sectionType,
+                onSave: { editedTask in
+                    if let idx = board[sectionType].firstIndex(where: { $0.id == editedTask.id }) {
+                        board[sectionType][idx] = editedTask
+                    }
+                    editingTask = nil
+                    pushUndo()
+                    saveBoard()
+                },
+                onCancel: { editingTask = nil }
+            )
         }
         .alert("Delete Task?", isPresented: $showDeleteConfirm) {
             Button("Cancel", role: .cancel) {}
@@ -118,7 +115,7 @@ struct BoardView: View {
                 let columnWidth = max(natural, minWidth)
                 let needsScroll = natural < minWidth
 
-                ScrollView(.horizontal, showsIndicators: needsScroll) {
+                ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: spacing) {
                         ForEach(SectionType.allCases, id: \.self) { sectionType in
                             ColumnView(
@@ -145,6 +142,7 @@ struct BoardView: View {
                     }
                     .padding(16)
                 }
+                .scrollIndicators(needsScroll ? .automatic : .hidden)
                 .scrollDisabled(!needsScroll)
             }
         }
@@ -173,9 +171,9 @@ struct BoardView: View {
                 Text(board.name.isEmpty ? "Untitled Project" : board.name)
                     .font(.title2.weight(.semibold))
 
-                if let url = board.repoURL, !url.isEmpty {
-                    Link(destination: URL(string: url) ?? URL(string: "https://github.com")!) {
-                        Text(url.replacingOccurrences(of: "https://github.com/", with: ""))
+                if let url = board.repoURL, !url.isEmpty, let linkURL = URL(string: url) {
+                    Link(destination: linkURL) {
+                        Text(url.replacing("https://github.com/", with: ""))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -273,26 +271,22 @@ struct BoardView: View {
         let path = project.path
         let currentBoard = board
         let currentHash = lastContentHash
-        Task.detached(priority: .userInitiated) {
+        Task {
             do {
-                let content = try String(contentsOfFile: path, encoding: .utf8)
+                let content = try await readFile(at: path)
                 let hash = content.hashValue
                 if hash == currentHash { return }
                 let parsed = Parser.mergePreservingIdentity(old: currentBoard, newContent: content)
-                await MainActor.run {
-                    lastContentHash = hash
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        board = parsed
-                    }
-                    errorMessage = nil
-                    if parsed.name != project.name, !parsed.name.isEmpty {
-                        store.updateName(id: project.id, name: parsed.name)
-                    }
+                lastContentHash = hash
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    board = parsed
+                }
+                errorMessage = nil
+                if parsed.name != project.name, !parsed.name.isEmpty {
+                    store.updateName(id: project.id, name: parsed.name)
                 }
             } catch {
-                await MainActor.run {
-                    errorMessage = "Could not read file: \(error.localizedDescription)"
-                }
+                errorMessage = "Could not read file: \(error.localizedDescription)"
             }
         }
     }
@@ -303,11 +297,15 @@ struct BoardView: View {
         lastContentHash = content.hashValue
         watcher?.suppressFor(milliseconds: 300)
         pendingWrite?.cancel()
-        pendingWrite = Task.detached(priority: .utility) {
+        pendingWrite = Task {
             try? await Task.sleep(for: .milliseconds(50))
             guard !Task.isCancelled else { return }
-            let data = Data(content.utf8)
-            try? data.write(to: URL(fileURLWithPath: path), options: .atomic)
+            do {
+                let data = Data(content.utf8)
+                try await writeFile(data, to: path)
+            } catch {
+                errorMessage = "Save failed: \(error.localizedDescription)"
+            }
         }
     }
 
@@ -327,9 +325,23 @@ struct BoardView: View {
         let content = previous
         lastContentHash = content.hashValue
         watcher?.suppressFor(milliseconds: 300)
-        Task.detached(priority: .utility) {
-            let data = Data(content.utf8)
-            try? data.write(to: URL(fileURLWithPath: path), options: .atomic)
+        Task {
+            do {
+                let data = Data(content.utf8)
+                try await writeFile(data, to: path)
+            } catch {
+                errorMessage = "Save failed: \(error.localizedDescription)"
+            }
         }
     }
+}
+
+// MARK: - Nonisolated file I/O helpers
+
+nonisolated func readFile(at path: String) async throws -> String {
+    try String(contentsOfFile: path, encoding: .utf8)
+}
+
+nonisolated func writeFile(_ data: Data, to path: String) async throws {
+    try data.write(to: URL(fileURLWithPath: path), options: .atomic)
 }

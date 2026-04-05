@@ -31,14 +31,19 @@ struct MDKanbanApp: App {
     }
 
     private func openFile() {
-        let panel = NSOpenPanel()
-        panel.title = "Choose mdkanban.md"
-        panel.allowedContentTypes = [.plainText]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        if panel.runModal() == .OK, let url = panel.url {
+        if let url = showOpenPanel() {
             store.addProject(url: url)
             selectedProjectID = store.projects.last?.id
         }
     }
+}
+
+/// Shared file picker for mdkanban.md files.
+@MainActor func showOpenPanel() -> URL? {
+    let panel = NSOpenPanel()
+    panel.title = "Choose mdkanban.md"
+    panel.allowedContentTypes = [.plainText]
+    panel.allowsMultipleSelection = false
+    panel.canChooseDirectories = false
+    return panel.runModal() == .OK ? panel.url : nil
 }

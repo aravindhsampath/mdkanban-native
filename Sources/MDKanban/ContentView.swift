@@ -59,35 +59,20 @@ struct ContentView: View {
     // MARK: - Empty state
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "rectangle.on.rectangle.angled")
-                .font(.system(size: 56, weight: .thin))
-                .foregroundStyle(.quaternary)
-
-            VStack(spacing: 4) {
-                Text("No project selected")
-                    .font(.title2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Text("Open an mdkanban.md file to get started")
-                    .font(.subheadline)
-                    .foregroundStyle(.tertiary)
-            }
-
+        ContentUnavailableView {
+            Label("No project selected", systemImage: "rectangle.on.rectangle.angled")
+        } description: {
+            Text("Open an mdkanban.md file to get started")
+        } actions: {
             Button("Open File…") { openFile() }
                 .buttonStyle(.borderedProminent)
-                .controlSize(.large)
         }
     }
 
     // MARK: - File picker
 
     private func openFile() {
-        let panel = NSOpenPanel()
-        panel.title = "Choose mdkanban.md"
-        panel.allowedContentTypes = [.plainText]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        if panel.runModal() == .OK, let url = panel.url {
+        if let url = showOpenPanel() {
             store.addProject(url: url)
             selectedProjectID = store.projects.last?.id
         }
@@ -111,7 +96,7 @@ struct ProjectRow: View {
                     countLabel(counts.active, "active", .orange)
                     countLabel(counts.done, "done", .green)
                 }
-                .font(.caption2)
+                .font(.caption)
             }
         }
         .padding(.vertical, 2)
@@ -131,17 +116,15 @@ struct ProjectRow: View {
     }
 
     private func loadCounts() {
-        Task.detached(priority: .background) {
-            guard let content = try? String(contentsOfFile: project.path, encoding: .utf8) else { return }
+        let path = project.path
+        Task {
+            guard let content = try? await readFile(at: path) else { return }
             let board = Parser.parse(content)
-            let counts = (
+            taskCounts = (
                 todo: board[.todo].count,
                 active: board[.inProgress].count,
                 done: board[.done].count
             )
-            await MainActor.run {
-                taskCounts = counts
-            }
         }
     }
 }

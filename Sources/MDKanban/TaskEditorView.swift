@@ -2,9 +2,9 @@ import SwiftUI
 import MDKanbanCore
 
 struct TaskEditorView: View {
-    @Binding var task: KanbanTask
+    let task: KanbanTask
     let sectionType: SectionType
-    var onSave: () -> Void
+    var onSave: (KanbanTask) -> Void
     var onCancel: () -> Void
 
     @State private var editTitle: String = ""
@@ -13,7 +13,6 @@ struct TaskEditorView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Header with section badge
             HStack {
                 Text("Edit Task")
                     .font(.title3.weight(.semibold))
@@ -26,7 +25,6 @@ struct TaskEditorView: View {
                     .background(sectionType.color.opacity(0.12), in: Capsule())
             }
 
-            // Title field
             VStack(alignment: .leading, spacing: 4) {
                 Text("Title")
                     .font(.subheadline.weight(.medium))
@@ -37,7 +35,6 @@ struct TaskEditorView: View {
                     .focused($titleFocused)
             }
 
-            // Description field
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Description")
@@ -45,26 +42,25 @@ struct TaskEditorView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Text("\(editDescription.count) chars")
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(.tertiary)
                 }
-                TextEditor(text: $editDescription)
+                TextField("Task description…", text: $editDescription, axis: .vertical)
                     .font(.body.monospaced())
-                    .frame(minHeight: 120)
-                    .scrollContentBackground(.hidden)
+                    .lineLimit(5...)
                     .padding(8)
                     .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 8))
             }
 
-            // Actions
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { onCancel() }
                     .keyboardShortcut(.cancelAction)
                 Button("Save") {
-                    task.title = editTitle.trimmingCharacters(in: .whitespaces)
-                    task.description = editDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-                    onSave()
+                    var edited = task
+                    edited.title = editTitle.trimmingCharacters(in: .whitespaces)
+                    edited.description = editDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+                    onSave(edited)
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)

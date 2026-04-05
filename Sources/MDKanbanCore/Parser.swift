@@ -132,7 +132,7 @@ public enum Parser {
         let header = String(line.dropFirst(3))
             .trimmingCharacters(in: .whitespaces)
             .uppercased()
-            .replacingOccurrences(of: "_", with: " ")
+            .replacing("_", with: " ")
 
         switch header {
         case "TODO": return .todo
